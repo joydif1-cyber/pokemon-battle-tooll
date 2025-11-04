@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pokémon Battle Comparison Tool</title>
+    <script src="https://d3js.org/d3.v3.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            background: linear-gradient(135deg, #FFCC00 0%, #FF9900 100%); 
+            color: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+          }
+
+
+        .filters {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+
+        .filter-group {
+            margin-bottom: 15px;
+        }
+
+        .filter-group label {
+            display: inline-block;
+            width: 120px;
+            font-weight: bold;
+        }
+
+        select, button {
+            padding: 8px 12px;
+            margin: 5px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+
+        button {
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background-color: #45a049;
+        }
+
+        .comparison-section {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .pokemon-card {
+            flex: 1;
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+
+        .pokemon-name {
+            font-size: 24px;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .pokemon-types {
+            margin-bottom: 15px;
+        }
+
+        .type-badge {
+            display: inline-block;
+            padding: 5px 10px;
+            margin: 2px;
+            border-radius: 15px;
+            color: white;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .stat-item {
+            text-align: left;
+        }
+
+        .stat-bar {
+            height: 20px;
+            background-color: #e0e0e0;
+            border-radius: 10px;
+            margin-top: 5px;
+            overflow: hidden;
+        }
+
+        .stat-fill {
+            height: 100%;
+            background-color: #4CAF50;
+            transition: width 0.3s;
+        }
+
+        .battle-result {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+
+        .winner {
+            color: #4CAF50;
+            font-weight: bold;
+            font-size: 18px;
+        }
+
+        .loser {
+            color: #f44336;
+        }
+
+        .chart-container {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+
+        .loading {
+            text-align: center;
+            padding: 50px;
+            font-size: 18px;
+        }
+
+        .error {
+            color: #f44336;
+            text-align: center;
+            padding: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>⚔️ Pokémon Battle Comparison Tool</h1>
+        <p>Compare any two Pokémon and see who would win in battle!</p>
+    </div>
+
+
+    <div class="filters">
+        <div class="filter-group">
+            <label>Type:</label>
+            <select id="typeFilter">
+                <option value="">All Types</option>
+            </select>
+        </div>
+
+        <div class="filter-group">
+            <label>Generation:</label>
+            <select id="generationFilter">
+                <option value="">All Generations</option>
+            </select>
+        </div>
+
+        <div class="filter-group">
+            <label>Legendary:</label>
+            <select id="legendaryFilter">
+                <option value="">All</option>
+                <option value="true">Legendary Only</option>
+                <option value="false">Non-Legendary Only</option>
+            </select>
+        </div>
+
+        <button onclick="resetFilters()">Reset Filters</button>
+    </div>
+
+    <div class="comparison-section">
+        <div class="pokemon-card">
+            <div class="pokemon-name">Pokémon 1</div>
+            <select id="pokemon1Selector">
+                <option value="">Select Pokémon 1</option>
+            </select>
+            <div id="pokemon1Details"></div>
+        </div>
+
+        <div class="pokemon-card">
+            <div class="pokemon-name">Pokémon 2</div>
+            <select id="pokemon2Selector">
+                <option value="">Select Pokémon 2</option>
+            </select>
+            <div id="pokemon2Details"></div>
+        </div>
+    </div>
+
+    <div id="battleResult" class="battle-result">
+        <div class="loading">Select two Pokémon to compare</div>
+    </div>
+
+    <div class="chart-container">
+        <h3>Stats Comparison</h3>
+        <div id="statsChart"></div>
+    </div>
+
+    <script src="pokemon_data.js"></script>
+    <script>
+        // Type colors for visual styling
+        const typeColors = {
+            normal: '#A8A878',
+            fire: '#F08030',
+            water: '#6890F0',
+            electric: '#F8D030',
+            grass: '#78C850',
+            ice: '#98D8D8',
+            fighting: '#C03028',
+            poison: '#A040A0',
+            ground: '#E0C068',
+            flying: '#A890F0',
+            psychic: '#F85888',
+            bug: '#A8B820',
+            rock: '#B8A038',
+            ghost: '#705898',
+            dragon: '#7038F8',
+            dark: '#705848',
+            steel: '#B8B8D0',
+            fairy: '#EE99AC'
+        };
+
+        let filteredPokemon = [];
+        let selectedPokemon1 = null;
+        let selectedPokemon2 = null;
+
+        // Initialize the application
+        function init() {
+            console.log("Initializing Pokémon Battle Tool...");
+
+            // Check if data is loaded
+            if (typeof POKEMON_DATA === 'undefined') {
+                console.error("POKEMON_DATA is not defined!");
+                document.getElementById('battleResult').innerHTML =
+                    '<div class="error">Error: Pokémon data not loaded. Please check pokemon_data.js file.</div>';
+                return;
+            }
+
+            console.log("✅ POKEMON_DATA loaded successfully!");
+            console.log("Number of Pokémon:", POKEMON_DATA.length);
+
+            // Initialize with all Pokémon
+            filteredPokemon = POKEMON_DATA;
+
+            // Populate filters and selectors
+            populateFilters();
+            populatePokemonSelectors();
+
+            console.log("✅ Application initialized successfully!");
+        }
+
+        // Populate filter dropdowns
+        function populateFilters() {
+            const typeFilter = document.getElementById('typeFilter');
+            const generationFilter = document.getElementById('generationFilter');
+
+            // Get unique types
+            const allTypes = new Set();
+            POKEMON_DATA.forEach(pokemon => {
+                pokemon.types.forEach(type => allTypes.add(type));
+            });
+
+            // Add type options
+            Array.from(allTypes).sort().forEach(type => {
+                const option = document.createElement('option');
+                option.value = type;
+                option.textContent = type.charAt(0).toUpperCase() + type.slice(1);
+                typeFilter.appendChild(option);
+            });
+
+            // Get unique generations
+            const generations = [...new Set(POKEMON_DATA.map(p => p.generation))].sort();
+            generations.forEach(gen => {
+                const option = document.createElement('option');
+                option.value = gen;
+                option.textContent = `Generation ${gen}`;
+                generationFilter.appendChild(option);
+            });
+
+            // Add event listeners
+            typeFilter.addEventListener('change', updateFilters);
+            generationFilter.addEventListener('change', updateFilters);
+            document.getElementById('legendaryFilter').addEventListener('change', updateFilters);
+        }
+
+        // Populate Pokémon selectors
+        function populatePokemonSelectors() {
+            const selector1 = document.getElementById('pokemon1Selector');
+            const selector2 = document.getElementById('pokemon2Selector');
+
+            // Clear existing options (except first)
+            while (selector1.children.length > 1) selector1.removeChild(selector1.lastChild);
+            while (selector2.children.length > 1) selector2.removeChild(selector2.lastChild);
+
+            // Add Pokémon options
+            filteredPokemon.forEach(pokemon => {
+                const option1 = document.createElement('option');
+                option1.value = pokemon.id;
+                option1.textContent = `#${pokemon.id} ${pokemon.name}`;
+                selector1.appendChild(option1.cloneNode(true));
+
+                const option2 = document.createElement('option');
+                option2.value = pokemon.id;
+                option2.textContent = `#${pokemon.id} ${pokemon.name}`;
+                selector2.appendChild(option2);
+            });
+
+            // Add event listeners
+            selector1.addEventListener('change', (e) => selectPokemon(e.target.value, 1));
+            selector2.addEventListener('change', (e) => selectPokemon(e.target.value, 2));
+        }
+
+        // Update filters
+        function updateFilters() {
+            const typeFilter = document.getElementById('typeFilter').value;
+            const generationFilter = document.getElementById('generationFilter').value;
+            const legendaryFilter = document.getElementById('legendaryFilter').value;
+
+            filteredPokemon = POKEMON_DATA.filter(pokemon => {
+                const typeMatch = !typeFilter || pokemon.types.includes(typeFilter);
+                const generationMatch = !generationFilter || pokemon.generation == generationFilter;
+                const legendaryMatch = !legendaryFilter ||
+                    (legendaryFilter === 'true' && pokemon.legendary) ||
+                    (legendaryFilter === 'false' && !pokemon.legendary);
+
+                return typeMatch && generationMatch && legendaryMatch;
+            });
+
+            populatePokemonSelectors();
+
+            // Clear selections if current selections are no longer in filtered list
+            if (selectedPokemon1 && !filteredPokemon.find(p => p.id === selectedPokemon1.id)) {
+                selectedPokemon1 = null;
+                document.getElementById('pokemon1Selector').value = '';
+                document.getElementById('pokemon1Details').innerHTML = '';
+            }
+
+            if (selectedPokemon2 && !filteredPokemon.find(p => p.id === selectedPokemon2.id)) {
+                selectedPokemon2 = null;
+                document.getElementById('pokemon2Selector').value = '';
+                document.getElementById('pokemon2Details').innerHTML = '';
+            }
+
+            updateBattleAnalysis();
+        }
+
+        // Reset all filters
+        function resetFilters() {
+            document.getElementById('typeFilter').value = '';
+            document.getElementById('generationFilter').value = '';
+            document.getElementById('legendaryFilter').value = '';
+            updateFilters();
+        }
+
+        // Select a Pokémon
+        function selectPokemon(pokemonId, slot) {
+            const pokemon = POKEMON_DATA.find(p => p.id == pokemonId);
+
+            if (slot === 1) {
+                selectedPokemon1 = pokemon;
+                updatePokemonDetails(pokemon, 'pokemon1Details');
+            } else {
+                selectedPokemon2 = pokemon;
+                updatePokemonDetails(pokemon, 'pokemon2Details');
+            }
+
+            updateBattleAnalysis();
+        }
+
+        // Update Pokémon details display
+        function updatePokemonDetails(pokemon, elementId) {
+            if (!pokemon) {
+                document.getElementById(elementId).innerHTML = '';
+                return;
+            }
+
+            const detailsDiv = document.getElementById(elementId);
+
+            // Type badges
+            const typeBadges = pokemon.types.map(type =>
+                `<span class="type-badge" style="background-color: ${typeColors[type] || '#777'}">${type}</span>`
+            ).join('');
+
+            // Stats bars
+            const stats = pokemon.stats;
+            const totalStats = Object.values(stats).reduce((sum, val) => sum + val, 0);
+
+            const statsHTML = `
+                <div class="pokemon-types">${typeBadges}</div>
+                <div><strong>Total Stats:</strong> ${totalStats}</div>
+                <div class="stats-grid">
+                    ${Object.entries(stats).map(([stat, value]) => `
+                        <div class="stat-item">
+                            <div>${stat.toUpperCase()}: ${value}</div>
+                            <div class="stat-bar">
+                                <div class="stat-fill" style="width: ${(value / 255) * 100}%"></div>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+
+            detailsDiv.innerHTML = statsHTML;
+        }
+
+        // Update battle analysis
+        function updateBattleAnalysis() {
+            const battleResult = document.getElementById('battleResult');
+
+            if (!selectedPokemon1 || !selectedPokemon2) {
+                battleResult.innerHTML = '<div class="loading">Select two Pokémon to compare</div>';
+                document.getElementById('statsChart').innerHTML = '';
+                return;
+            }
+
+            // Calculate battle score
+            const score1 = calculateBattleScore(selectedPokemon1, selectedPokemon2);
+            const score2 = calculateBattleScore(selectedPokemon2, selectedPokemon1);
+
+            // Determine winner
+            let winnerText = '';
+            if (score1 > score2) {
+                winnerText = `<span class="winner">${selectedPokemon1.name}</span> wins against <span class="loser">${selectedPokemon2.name}</span>`;
+            } else if (score2 > score1) {
+                winnerText = `<span class="winner">${selectedPokemon2.name}</span> wins against <span class="loser">${selectedPokemon1.name}</span>`;
+            } else {
+                winnerText = `<span>It's a tie between ${selectedPokemon1.name} and ${selectedPokemon2.name}</span>`;
+            }
+
+            battleResult.innerHTML = `
+                <h2>Battle Result</h2>
+                <div style="font-size: 20px; margin: 10px 0;">${winnerText}</div>
+                <div style="margin-top: 15px;">
+                    <strong>${selectedPokemon1.name}:</strong> ${score1.toFixed(1)} points<br>
+                    <strong>${selectedPokemon2.name}:</strong> ${score2.toFixed(1)} points
+                </div>
+            `;
+
+            createStatsChart();
+        }
+
+        // Calculate battle score
+        function calculateBattleScore(attacker, defender) {
+            const stats = attacker.stats;
+
+            // Simple scoring: prioritize attack stats and speed
+            const score =
+                stats.attack * 1.2 +
+                stats.special_attack * 1.1 +
+                stats.speed * 1.3 +
+                stats.defense * 0.8 +
+                stats.special_defense * 0.8 +
+                stats.hp * 0.7;
+
+            return score;
+        }
+
+        // Create stats comparison chart
+        function createStatsChart() {
+            const container = document.getElementById('statsChart');
+            container.innerHTML = '';
+
+            const margin = { top: 20, right: 30, bottom: 40, left: 40 };
+            const width = 600 - margin.left - margin.right;
+            const height = 300 - margin.top - margin.bottom;
+
+            const svg = d3.select('#statsChart')
+                .append('svg')
+                .attr('width', width + margin.left + margin.right)
+                .attr('height', height + margin.top + margin.bottom)
+                .append('g')
+                .attr('transform', `translate(${margin.left},${margin.top})`);
+
+            const stats = Object.keys(selectedPokemon1.stats);
+            const data = stats.map(stat => ({
+                stat: stat,
+                pokemon1: selectedPokemon1.stats[stat],
+                pokemon2: selectedPokemon2.stats[stat]
+            }));
+
+            const x = d3.scaleBand()
+                .domain(stats)
+                .range([0, width])
+                .padding(0.1);
+
+            const y = d3.scaleLinear()
+                .domain([0, d3.max(data, d => Math.max(d.pokemon1, d.pokemon2))])
+                .range([height, 0]);
+
+            // Add bars for Pokémon 1
+            svg.selectAll('.bar1')
+                .data(data)
+                .enter()
+                .append('rect')
+                .attr('class', 'bar1')
+                .attr('x', d => x(d.stat))
+                .attr('y', d => y(d.pokemon1))
+                .attr('width', x.bandwidth() / 2)
+                .attr('height', d => height - y(d.pokemon1))
+                .attr('fill', '#4CAF50');
+
+            // Add bars for Pokémon 2
+            svg.selectAll('.bar2')
+                .data(data)
+                .enter()
+                .append('rect')
+                .attr('class', 'bar2')
+                .attr('x', d => x(d.stat) + x.bandwidth() / 2)
+                .attr('y', d => y(d.pokemon2))
+                .attr('width', x.bandwidth() / 2)
+                .attr('height', d => height - y(d.pokemon2))
+                .attr('fill', '#2196F3');
+
+            // Add axes
+            svg.append('g')
+                .attr('transform', `translate(0,${height})`)
+                .call(d3.axisBottom(x));
+
+            svg.append('g')
+                .call(d3.axisLeft(y));
+
+            // Add legend
+            const legend = svg.append('g')
+                .attr('transform', `translate(${width - 100}, -10)`);
+
+            legend.append('rect')
+                .attr('width', 12)
+                .attr('height', 12)
+                .attr('fill', '#4CAF50');
+
+            legend.append('text')
+                .attr('x', 20)
+                .attr('y', 10)
+                .text(selectedPokemon1.name)
+                .style('font-size', '12px');
+
+            legend.append('rect')
+                .attr('y', 15)
+                .attr('width', 12)
+                .attr('height', 12)
+                .attr('fill', '#2196F3');
+
+            legend.append('text')
+                .attr('x', 20)
+                .attr('y', 25)
+                .text(selectedPokemon2.name)
+                .style('font-size', '12px');
+        }
+
+        // Initialize when page loads
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
